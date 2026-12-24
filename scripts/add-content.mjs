@@ -1,0 +1,30 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const args = Object.fromEntries(process.argv.slice(3).reduce((pairs,value,index,array) => {if(index%2===0)pairs.push([value.replace(/^--/,''),array[index+1]]);return pairs;},[]));
+const action = process.argv[2];
+const slug = args.book || args.slug;
+if(!slug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) throw new Error('--book 또는 --slug에 영문 소문자·숫자·하이픈을 사용하세요.');
+const catalogPath = path.join(root,'content/catalog.json');
+const catalog = JSON.parse(fs.readFileSync(catalogPath,'utf8'));
+if(action==='book') {
+  if(!args.title)throw new Error('--title이 필요합니다.');
+  if(catalog.books.some(book=>book.slug===slug))throw new Error('이미 등록된 작품입니다.');
+  catalog.books.push({slug,title:args.title,subtitle:args.subtitle||'새로운 이야기의 시작',description:args.description||'',genres:(args.genres||'소설').split(',').map(s=>s.trim()),status:args.status||'연재중',cover:'type',chapters:[]});
+} else if(action==='chapter') {
+  const book=catalog.books.find(book=>book.slug===slug);
+  if(!book)throw new Error('먼저 작품을 등록하세요.');
+  const number=Number(args.number);
+  if(!Number.isSafeInteger(number)||number<1||!args.title||!args.file)throw new Error('--number, --title, --file이 필요합니다.');
+  if(book.chapters.some(chapter=>chapter.number===number))throw new Error('이미 있는 회차입니다. 원본 JSON을 편집하세요.');
+  const text=fs.readFileSync(path.resolve(args.file),'utf8').replace(/^\uFEFF/,'').replace(/\r\n/g,'\n').trim();
+  if(!text)throw new Error('본문이 비어 있습니다.');
+  const metadata={number,title:args.title,part:args.part||'1부'};
+  const paragraphs=text.split(/\n\s*\n/).map(p=>p.trim()).filter(Boolean);
+  const directory=path.join(root,'content/chapters',slug);fs.mkdirSync(directory,{recursive:true});
+  fs.writeFileSync(path.join(directory,`${number}.json`),JSON.stringify({...metadata,paragraphs},null,2)+'\n');
+  book.chapters.push(metadata);book.chapters.sort((a,b)=>a.number-b.number);
+} else throw new Error('사용법: node scripts/add-content.mjs book|chapter --옵션 값');
+fs.writeFileSync(catalogPath,JSON.stringify(catalog,null,2)+'\n');
+console.log(action==='book'?`작품 등록: ${slug}`:`회차 등록: ${slug} ${args.number}화`);
