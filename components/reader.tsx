@@ -38,6 +38,8 @@ export default function Reader({ book, chapter }: {book:Book;chapter:Chapter}) {
       if(saved?.chapter===chapter.number && !new URLSearchParams(window.location.search).has('start')) location.current={paragraph:Number(saved.paragraph)||0,offset:Number(saved.offset)||0};
     } catch {}
     pendingEnd.current = new URLSearchParams(window.location.search).has('end');
+    // Entry instructions apply once; refreshing must resume the position just saved.
+    if(window.location.search)window.history.replaceState(window.history.state,'',window.location.pathname);
     setReady(true);
   },[book.slug,chapter.number]);
   useEffect(()=>{if(ready)try{localStorage.setItem('pages:settings:v1',JSON.stringify(settings));}catch{}},[settings,ready]);
